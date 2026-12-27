@@ -2,10 +2,10 @@ use std::io::{self, Write};
 use std::collections::HashMap;
 
 fn main() {
-    let mut variables = HashMap::new();
+    let mut variables: HashMap<String, String> = HashMap::new();
 
     loop {
-        print!("rustdb>");
+        print!("rustdb> ");
         io::stdout().flush().expect("Failed to flush stdout");
         let mut line = String::new();
         io::stdin()
@@ -22,8 +22,31 @@ fn main() {
             let command = commands[0];
             let key = commands[1];
             let value = commands[2];
+
+            if command == "SET" {
+                variables.insert(key.to_string(), value.to_string());
+                println!("OK")
+            }
         }
 
-        println!("{}", command.trim());
+        else if commands.len() == 2 {
+            let command = commands[0];
+            let key = commands[1];
+
+            if command == "GET" {
+                match variables.get(key) {
+                    Some(value) => println!("Value for {}: {}", key, value),
+                    None => println!("NOT FOUND")
+                }
+            }
+            else if command == "DELETE" {
+                match variables.remove(key) {
+                    Some(_) => println!("{} removed", key),
+                    None => println!("NOT FOUND")
+                }
+            }
+        }
+
+        println!("{:?}", variables);
     }
 }
