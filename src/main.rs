@@ -6,8 +6,8 @@ use std::io::BufReader;
 use std::io::BufRead;
 
 
-fn recover_log(variables: &mut HashMap<String, String>) {
-    let file = File::open("rustdb.log")
+fn recover_log(path: &str, variables: &mut HashMap<String, String>) {
+    let file = File::open(path)
         .expect("Failed to open log file");
     let reader = BufReader::new(file);
 
@@ -40,17 +40,53 @@ fn recover_log(variables: &mut HashMap<String, String>) {
     
 }
 
+struct Database {
+    variables: HashMap<String, String>,
+    file: File,
+}
+
+impl Database {
+    fn open(path: &str) -> Self {
+        let mut variables: HashMap<String, String> = HashMap::new();
+        let file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+            .expect("Failed to open log file");
+
+        recover_log(path, &mut variables);
+
+        Self {
+            variables,
+            file
+        }
+    }
+
+    fn set(&mut self, key: &str, value: &str) {
+        writeln!(self.file, "SET {} {}", key, value)
+            .expect("Failed to write to log");
+        self.variables.insert(key.to_string(), value.to_string());
+    }
+
+    fn get(&self, key: &str) -> Option<&String> {
+        return self.variables.get(key);
+    }
+
+    fn delete(&mut self, key: &str) -> bool {
+        if !self.variables.contains_key(key) {
+            return false;
+        }
+
+        writeln!(self.file, "DELETE {}", key)
+            .expect("Failed to write to log");
+        self.variables.remove(key);
+        return true;
+    }
+}
+
 fn main() {
-    let mut variables: HashMap<String, String> = HashMap::new();
+    let mut db = Database::open("rustdb.log");
     let mut line = String::new();
-
-    let mut file = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open("rustdb.log")
-        .expect("Failed to open log file");
-
-    recover_log(&mut variables);
 
     loop {
         print!("rustdb> ");
@@ -80,13 +116,7 @@ fn main() {
                     continue;
                 }
 
-                let key = commands[1];
-                let value = commands[2];
-
-                writeln!(file, "SET {} {}", key, value)
-                    .expect("Failed to write to log");
-
-                variables.insert(key.to_string(), value.to_string());
+                db.set(commands[1], commands[2]);
                 println!("OK")
             },
 
@@ -97,7 +127,7 @@ fn main() {
                 }
 
                 let key = commands[1];
-                match variables.get(key) {
+                match db.get(key) {
                     Some(value) => println!("Value for {}: {}", key, value),
                     None => println!("NOT FOUND")
                 }
@@ -110,15 +140,10 @@ fn main() {
                 }
 
                 let key = commands[1];
-                if variables.contains_key(key) {
-                    writeln!(file, "DELETE {}", key)
-                    .expect("Failed to write to log");
-
-                    variables.remove(key);
+                if db.delete(key) {
                     println!("{} removed", key);
-                }
-                else {
-                    println!("NOT FOUND")
+                } else {
+                    println!("NOT FOUND");
                 }
             },
 

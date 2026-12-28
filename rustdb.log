@@ -3,3 +3,9 @@ SET age 20
 SET name Ryan
 SET age 20
 SET state VA
+SET state MI
+SET age 21
+SET number 1
+SET number 2
+DELETE number
+SET number 4
