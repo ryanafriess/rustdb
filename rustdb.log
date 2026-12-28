@@ -9,3 +9,8 @@ SET number 1
 SET number 2
 DELETE number
 SET number 4
+SET number 11
+SET name Joe
+SET name Jim
+DELETE name
+SET name Ryan
