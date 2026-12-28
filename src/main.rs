@@ -65,6 +65,16 @@ fn main() {
                 }
             },
 
+            "COMPACT" => {
+                if commands.len() != 1 {
+                    println!("Usage: COMPACT");
+                    continue;
+                }
+
+                db.compact();
+                println!("Log compacted successfully");
+            },
+
             "exit" => {
                 if commands.len() != 1 {
                     println!("Usage: exit");

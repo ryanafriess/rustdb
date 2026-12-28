@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
 
-fn recover_log(path: &str, variables: &mut HashMap<String, String>) {
+fn recover_log(path: &Path, variables: &mut HashMap<String, String>) {
     let file = File::open(path)
         .expect("Failed to open log file");
     let reader = BufReader::new(file);
@@ -39,22 +40,25 @@ fn recover_log(path: &str, variables: &mut HashMap<String, String>) {
 pub struct Database {
     variables: HashMap<String, String>,
     file: File,
+    path: PathBuf,
 }
 
 impl Database {
     pub fn open(path: &str) -> Self {
         let mut variables: HashMap<String, String> = HashMap::new();
+        let path = PathBuf::from(path);
         let file = OpenOptions::new()
             .append(true)
             .create(true)
-            .open(path)
+            .open(&path)
             .expect("Failed to open log file");
 
-        recover_log(path, &mut variables);
+        recover_log(&path, &mut variables);
 
         Self {
             variables,
-            file
+            file,
+            path
         }
     }
 
@@ -77,5 +81,26 @@ impl Database {
             .expect("Failed to write to log");
         self.variables.remove(key);
         return true;
+    }
+
+    pub fn compact(&mut self) {
+        let temp_path = self.path.with_extension("tmp");
+        let mut temp_file = File::create(&temp_path).expect("Failed to create temp file");
+
+        for (key, value) in self.variables.iter() {
+            writeln!(temp_file, "SET {} {}", key, value)
+                .expect("Failed to write to temp file");
+        }
+
+        temp_file.sync_all().expect("Failed to sync temp file");
+        drop(temp_file); // Close file before renaming it
+
+        std::fs::rename(&temp_path, &self.path)
+            .expect("Failed to rename file");
+        
+        self.file = OpenOptions::new()
+            .append(true)
+            .open(&self.path)
+            .expect("Failed to open new file");
     }
 }
