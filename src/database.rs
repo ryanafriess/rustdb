@@ -3,10 +3,13 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
-fn recover_log(path: &Path, variables: &mut HashMap<String, String>) {
+const MIN_LOG_ENTRIES: usize = 5;
+
+fn recover_log(path: &Path, variables: &mut HashMap<String, String>) -> usize {
     let file = File::open(path)
         .expect("Failed to open log file");
     let reader = BufReader::new(file);
+    let mut log_entries = 0;
 
     for line in reader.lines() { 
         let line = line.expect("Unable to read line");
@@ -23,17 +26,21 @@ fn recover_log(path: &Path, variables: &mut HashMap<String, String>) {
                 let key = commands[1];
                 let value = commands[2];
                 variables.insert(key.to_string(), value.to_string());
+                log_entries += 1;
             },
 
             "DELETE" => {
                 assert_eq!(commands.len(), 2, "Invalid DELETE log entry");
                 let key = commands[1];
                 variables.remove(key);
+                log_entries += 1;
             },
 
             _ => println!("Unknown log")
         }
     }
+
+    return log_entries;
     
 }
 
@@ -41,6 +48,7 @@ pub struct Database {
     variables: HashMap<String, String>,
     file: File,
     path: PathBuf,
+    log_entries: usize, 
 }
 
 impl Database {
@@ -53,12 +61,13 @@ impl Database {
             .open(&path)
             .expect("Failed to open log file");
 
-        recover_log(&path, &mut variables);
+        let log_entries = recover_log(&path, &mut variables);
 
         Self {
             variables,
             file,
-            path
+            path,
+            log_entries
         }
     }
 
@@ -66,6 +75,8 @@ impl Database {
         writeln!(self.file, "SET {} {}", key, value)
             .expect("Failed to write to log");
         self.variables.insert(key.to_string(), value.to_string());
+        self.log_entries += 1;
+        self.should_compact();
     }
 
     pub fn get(&self, key: &str) -> Option<&String> {
@@ -80,6 +91,8 @@ impl Database {
         writeln!(self.file, "DELETE {}", key)
             .expect("Failed to write to log");
         self.variables.remove(key);
+        self.log_entries += 1;
+        self.should_compact();
         return true;
     }
 
@@ -102,5 +115,18 @@ impl Database {
             .append(true)
             .open(&self.path)
             .expect("Failed to open new file");
+        
+        self.log_entries = self.variables.len();
+    }
+
+    fn should_compact(&mut self) {
+        if self.log_entries < MIN_LOG_ENTRIES {
+            return;
+        }
+
+        let obsolete_entries = self.log_entries - self.variables.len();
+        if obsolete_entries >= self.variables.len() {
+            self.compact();
+        }
     }
 }
