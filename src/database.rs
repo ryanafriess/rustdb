@@ -3,7 +3,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 
-const MIN_LOG_ENTRIES: usize = 5;
+const MIN_LOG_ENTRIES: usize = 100;
 
 fn recover_log(path: &Path, variables: &mut HashMap<String, String>) -> usize {
     let file = File::open(path)
