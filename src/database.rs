@@ -1,42 +1,33 @@
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, Write};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use crate::record::{self, Record};
 
 const MIN_LOG_ENTRIES: usize = 100;
 
 fn recover_log(path: &Path, variables: &mut HashMap<String, String>) -> usize {
     let file = File::open(path)
         .expect("Failed to open log file");
-    let reader = BufReader::new(file);
+    let mut reader = BufReader::new(file);
     let mut log_entries = 0;
 
-    for line in reader.lines() { 
-        let line = line.expect("Unable to read line");
-        let commands: Vec<&str> = line.split_whitespace().collect();
-
-        if commands.is_empty() {
-            continue;
-        }
-        let command = commands[0];
-
-        match command {
-            "SET" => {
-                assert_eq!(commands.len(), 3, "Invalid SET log entry");
-                let key = commands[1];
-                let value = commands[2];
-                variables.insert(key.to_string(), value.to_string());
+    loop {
+        let result = record::read_record(&mut reader)
+            .expect("Failed to read log record");
+        
+        match result {
+            Some(Record::Set { key, value }) => {
+                variables.insert(key, value);
                 log_entries += 1;
-            },
+            }
 
-            "DELETE" => {
-                assert_eq!(commands.len(), 2, "Invalid DELETE log entry");
-                let key = commands[1];
-                variables.remove(key);
+            Some(Record::Delete { key }) => {
+                variables.remove(&key);
                 log_entries += 1;
-            },
+            }
 
-            _ => println!("Unknown log")
+            None => break,
         }
     }
 
@@ -72,7 +63,7 @@ impl Database {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        writeln!(self.file, "SET {} {}", key, value)
+        record::write_set(&mut self.file, key, value)
             .expect("Failed to write to log");
         self.variables.insert(key.to_string(), value.to_string());
         self.log_entries += 1;
@@ -88,8 +79,9 @@ impl Database {
             return false;
         }
 
-        writeln!(self.file, "DELETE {}", key)
+        record::write_delete(&mut self.file, key)
             .expect("Failed to write to log");
+
         self.variables.remove(key);
         self.log_entries += 1;
         self.should_compact();
@@ -101,7 +93,7 @@ impl Database {
         let mut temp_file = File::create(&temp_path).expect("Failed to create temp file");
 
         for (key, value) in self.variables.iter() {
-            writeln!(temp_file, "SET {} {}", key, value)
+            record::write_set(&mut temp_file, key, value)
                 .expect("Failed to write to temp file");
         }
 

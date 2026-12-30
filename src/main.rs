@@ -1,9 +1,11 @@
 mod database;
+mod record;
 use database::Database; // Equivalent to from __ import __ in python
 use std::io::{self, Write};
 
 fn main() {
-    let mut db = Database::open("rustdb.log");
+    // let mut db = Database::open("rustdb.log");
+    let mut db = Database::open("rustdb.db");
     let mut line = String::new();
 
     loop {
