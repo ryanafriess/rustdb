@@ -1,5 +1,6 @@
 mod database;
 mod record;
+mod pager;
 use database::Database; // Equivalent to from __ import __ in python
 use std::io::{self, Write};
 
